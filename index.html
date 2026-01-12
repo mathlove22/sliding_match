@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sliding Match-3 Puzzle</title>
+    <style>
+        :root {
+            --primary: #667eea;
+            --secondary: #764ba2;
+            --bg-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --tile-gap: 8px;
+            --bg-grid: #dfe6e9;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: var(--bg-gradient);
+            padding: 15px;
+            overflow: hidden;
+        }
+
+        .game-container {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            border-radius: 28px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3);
+            width: 100%;
+            max-width: 440px;
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .header {
+            text-align: center;
+        }
+
+        h1 {
+            color: #2d3436;
+            font-size: 22px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-weight: 900;
+        }
+
+        .stats-row {
+            display: flex;
+            justify-content: space-around;
+            background: #f1f2f6;
+            padding: 12px;
+            border-radius: 16px;
+        }
+
+        .stat-item {
+            text-align: center;
+            flex: 1;
+        }
+
+        .stat-label {
+            display: block;
+            font-size: 11px;
+            color: #636e72;
+            text-transform: uppercase;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+
+        .stat-value {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--primary);
+        }
+
+        .grid-wrapper {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background: var(--bg-grid);
+            padding: var(--tile-gap);
+            border-radius: 20px;
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            touch-action: none;
+            contain: paint;
+            /* 렌더링 격리 */
+        }
+
+        .grid {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        .tile {
+            position: absolute;
+            width: var(--tile-size, 60px);
+            height: var(--tile-size, 60px);
+            /* CSS 변수를 사용한 위치 지정 (애니메이션과 호환됨) */
+            transform: translate(var(--tx, 0px), var(--ty, 0px)) translateZ(0);
+
+            border: none;
+            border-radius: 14px;
+            font-size: 32px;
+            font-weight: 900;
+            color: white;
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1;
+            isolation: isolate;
+            overflow: hidden;
+            will-change: transform;
+            /* 하드웨어 가속 힌트 */
+            backface-visibility: hidden;
+            /* 깜빡임 방지 */
+        }
+
+        .tile.empty {
+            background: rgba(0, 0, 0, 0.08) !important;
+            box-shadow: none;
+            z-index: 0;
+            transition: none;
+        }
+
+        /* Minimal Tile Styles */
+        .tile.type-1 {
+            background-color: #ff7675;
+            background-image: url('assets/images/fruit_01.jpg');
+            background-size: cover;
+            background-position: center;
+        }
+
+        .tile.type-2 {
+            background-color: #74b9ff;
+            background-image: url('assets/images/fruit_02.jpg');
+            background-size: cover;
+            background-position: center;
+        }
+
+        .tile.type-3 {
+            background-color: #55efc4;
+            background-image: url('assets/images/fruit_03.jpg');
+            background-size: cover;
+            background-position: center;
+        }
+
+        .tile.type-4 {
+            background-color: #ffeaa7;
+            background-image: url('assets/images/fruit_04.jpg');
+            background-size: cover;
+            background-position: center;
+            color: #636e72;
+        }
+
+        .tile.type-5 {
+            background-color: #a29bfe;
+            background-image: url('assets/images/fruit_05.jpg');
+            background-size: cover;
+            background-position: center;
+        }
+
+        .tile.matched {
+            animation: match-pop 0.4s forwards cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 10;
+        }
+
+        @keyframes match-pop {
+            0% {
+                transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(1);
+            }
+
+            50% {
+                transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(1.05);
+                /* 애니메이션 복구 */
+                filter: brightness(1.3);
+            }
+
+            100% {
+                transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(0);
+                opacity: 0;
+            }
+        }
+
+        .controls {
+            text-align: center;
+        }
+
+        .btn-reset {
+            background: var(--bg-gradient);
+            color: white;
+            border: none;
+            padding: 14px 44px;
+            font-size: 16px;
+            font-weight: 800;
+            border-radius: 35px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-reset:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 25px rgba(102, 126, 234, 0.4);
+        }
+
+        /* Particle Canvas */
+        #particle-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 20;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="game-container">
+        <div class="header">
+            <h1>Sliding Match-3</h1>
+            <div class="stats-row">
+                <div class="stat-item">
+                    <span class="stat-label">Score</span>
+                    <span id="score" class="stat-value">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">Moves</span>
+                    <span id="moves" class="stat-value">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-wrapper">
+            <div id="grid" class="grid"></div>
+            <canvas id="particle-canvas"></canvas>
+        </div>
+
+        <div class="controls">
+            <button class="btn-reset" onclick="resetGame()">New Game</button>
+        </div>
+    </div>
+
+    <script>
+        const GRID_SIZE = 5;
+        const TILE_TYPES = [1, 2, 3, 4, 5];
+        const TILE_COLORS = {
+            1: '#ff7675',
+            2: '#74b9ff',
+            3: '#55efc4',
+            4: '#ffeaa7',
+            5: '#a29bfe'
+        };
+
+        let grid = [];
+        let emptyRow, emptyCol;
+        let score = 0;
+        let moves = 0;
+        let isProcessing = false;
+        let touchStartX, touchStartY;
+
+        // Particle System
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function resizeCanvas() {
+            const wrapper = document.querySelector('.grid-wrapper');
+            canvas.width = wrapper.clientWidth;
+            canvas.height = wrapper.clientHeight;
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = Math.random() * 8 + 4;
+                this.speedX = (Math.random() - 0.5) * 12;
+                this.speedY = (Math.random() - 0.5) * 12;
+                this.life = 1;
+                this.decay = Math.random() * 0.04 + 0.02;
+            }
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                this.life -= this.decay;
+                this.size *= 0.96;
+            }
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.globalAlpha = this.life;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 15; i++) {
+                particles.push(new Particle(x, y, color));
+            }
+        }
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                particles[i].draw();
+                if (particles[i].life <= 0) particles.splice(i, 1);
+            }
+            if (particles.length > 0) requestAnimationFrame(animateParticles);
+        }
+
+        function initializeGrid() {
+            grid = [];
+            for (let i = 0; i < GRID_SIZE; i++) {
+                grid[i] = [];
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    let type;
+                    // 생성 시점에서 이미 3개가 맞춰지지 않도록 확인
+                    do {
+                        type = TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
+                    } while (
+                        (j >= 2 && type === grid[i][j - 1] && type === grid[i][j - 2]) ||
+                        (i >= 2 && type === grid[i - 1][j] && type === grid[i - 2][j])
+                    );
+                    grid[i][j] = type;
+                }
+            }
+            emptyRow = GRID_SIZE - 1;
+            emptyCol = GRID_SIZE - 1;
+            grid[emptyRow][emptyCol] = 0;
+        }
+
+        function createGrid() {
+            const gridElement = document.getElementById('grid');
+            gridElement.innerHTML = '';
+
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    const tile = document.createElement('div');
+                    tile.id = `tile-${i}-${j}`;
+                    // 초기 데이터셋 설정 (Diffing을 위해 필수)
+                    tile.dataset.type = 'init';
+                    gridElement.appendChild(tile);
+                }
+            }
+
+            // Global event listeners for swipe on the wrapper
+            const wrapper = document.querySelector('.grid-wrapper');
+            wrapper.addEventListener('mousedown', handleStart);
+            wrapper.addEventListener('touchstart', handleStart);
+
+            window.addEventListener('keydown', (e) => {
+                if (isProcessing) return;
+                switch (e.key) {
+                    case 'ArrowUp': handleSwipe('up'); break;
+                    case 'ArrowDown': handleSwipe('down'); break;
+                    case 'ArrowLeft': handleSwipe('left'); break;
+                    case 'ArrowRight': handleSwipe('right'); break;
+                }
+            });
+
+            resizeCanvas();
+            updateDisplay(true); // dataset.type update occurs here
+        }
+
+        function handleStart(e) {
+            if (isProcessing) return;
+            const touch = e.type === 'touchstart' ? e.touches[0] : e;
+            touchStartX = touch.clientX;
+            touchStartY = touch.clientY;
+
+            const moveHandler = (moveEvent) => {
+                const moveTouch = moveEvent.type === 'touchmove' ? moveEvent.touches[0] : moveEvent;
+                const deltaX = moveTouch.clientX - touchStartX;
+                const deltaY = moveTouch.clientY - touchStartY;
+                const threshold = 40;
+
+                if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) > threshold) {
+                    if (Math.abs(deltaX) > Math.abs(deltaY)) {
+                        handleSwipe(deltaX > 0 ? 'right' : 'left');
+                    } else {
+                        handleSwipe(deltaY > 0 ? 'down' : 'up');
+                    }
+                    cleanup();
+                }
+            };
+
+            const cleanup = () => {
+                window.removeEventListener('mousemove', moveHandler);
+                window.removeEventListener('touchmove', moveHandler);
+                window.removeEventListener('mouseup', cleanup);
+                window.removeEventListener('touchend', cleanup);
+            };
+
+            window.addEventListener('mousemove', moveHandler);
+            window.addEventListener('touchmove', moveHandler, { passive: false });
+            window.addEventListener('mouseup', cleanup);
+            window.removeEventListener('touchend', cleanup); // Fixed: Should be removeEventListener
+        }
+
+        function handleSwipe(direction) {
+            if (isProcessing) return;
+
+            let targetRow = emptyRow;
+            let targetCol = emptyCol;
+
+            // Invert logic: Swiping DOWN moves the tile ABOVE the empty space down
+            if (direction === 'down') targetRow--;
+            else if (direction === 'up') targetRow++;
+            else if (direction === 'right') targetCol--;
+            else if (direction === 'left') targetCol++;
+
+            if (targetRow >= 0 && targetRow < GRID_SIZE && targetCol >= 0 && targetCol < GRID_SIZE) {
+                handleTileMove(targetRow, targetCol);
+            }
+        }
+
+        function handleTileMove(row, col) {
+            if (isProcessing) return;
+            isProcessing = true; // 이동 시작 시 즉시 잠금
+
+            // 데이터 업데이트
+            grid[emptyRow][emptyCol] = grid[row][col];
+            grid[row][col] = 0;
+
+            const prevEmptyRow = emptyRow;
+            const prevEmptyCol = emptyCol;
+
+            emptyRow = row;
+            emptyCol = col;
+
+            moves++;
+            document.getElementById('moves').textContent = moves;
+
+            // Global updateDisplay() 대신 이동한 두 타일만 업데이트 (성능 최적화 & 깜빡임 방지)
+            updateSingleTile(prevEmptyRow, prevEmptyCol);
+            updateSingleTile(row, col);
+
+            // 애니메이션 시간 고려 후 매치 체크
+            setTimeout(() => {
+                checkAndRemoveMatches(true); // forceCheck = true
+            }, 250);
+        }
+
+        function updateSingleTile(i, j) {
+            const tile = getTileElement(i, j);
+            if (!tile) return;
+
+            const gridWrapper = document.querySelector('.grid-wrapper');
+            const wrapperWidth = Math.floor(gridWrapper.getBoundingClientRect().width);
+            const gap = 8;
+            const containerPadding = 8;
+            const totalGapSpace = gap * (GRID_SIZE - 1);
+            const availableSpace = wrapperWidth - (containerPadding * 2);
+            const tileSize = Math.floor((availableSpace - totalGapSpace) / GRID_SIZE);
+
+            const x = Math.floor(j * (tileSize + gap));
+            const y = Math.floor(i * (tileSize + gap));
+            const targetType = grid[i][j];
+
+            // CSS 변수로 위치 설정 (애니메이션 시 위치 유지용)
+            tile.style.setProperty('--tx', `${x}px`);
+            tile.style.setProperty('--ty', `${y}px`);
+
+            // transform은 CSS에서 var(--tx), var(--ty)를 사용하도록 변경되므로 제거 가능하지만
+            // 호환성을 위해 남겨두되, CSS 우선순위에 의존
+            // tile.style.transform = ... (CSS에서 처리함)
+
+            tile.style.width = `${tileSize}px`;
+            tile.style.height = `${tileSize}px`;
+            tile.style.fontSize = `${tileSize * 0.45}px`;
+
+            tile.className = 'tile';
+            if (targetType === 0) {
+                tile.classList.add('empty');
+                tile.textContent = '';
+                tile.style.backgroundImage = 'none';
+            } else {
+                tile.classList.add(`type-${targetType}`);
+                tile.textContent = '';
+                tile.style.backgroundImage = '';
+            }
+            tile.dataset.type = targetType;
+        }
+
+        function checkAndRemoveMatches(force = false) {
+            if (isProcessing && !force) return;
+            isProcessing = true;
+
+            // 먼저 모든 타일에서 matched 클래스 제거 (이전 애니메이션 정리)
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    const tile = getTileElement(i, j);
+                    if (tile && tile.classList.contains('matched')) {
+                        tile.classList.remove('matched');
+                    }
+                }
+            }
+
+            let foundMatch = false;
+            const toRemove = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(false));
+
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j <= GRID_SIZE - 3; j++) {
+                    if (grid[i][j] !== 0 && grid[i][j] === grid[i][j + 1] && grid[i][j] === grid[i][j + 2]) {
+                        toRemove[i][j] = toRemove[i][j + 1] = toRemove[i][j + 2] = true;
+                        foundMatch = true;
+                    }
+                }
+            }
+
+            for (let j = 0; j < GRID_SIZE; j++) {
+                for (let i = 0; i <= GRID_SIZE - 3; i++) {
+                    if (grid[i][j] !== 0 && grid[i][j] === grid[i + 1][j] && grid[i][j] === grid[i + 2][j]) {
+                        toRemove[i][j] = toRemove[i + 1][j] = toRemove[i + 2][j] = true;
+                        foundMatch = true;
+                    }
+                }
+            }
+
+            if (foundMatch) {
+                let matchCount = 0;
+                const gridWrapper = document.querySelector('.grid-wrapper');
+                const wrapperRect = gridWrapper.getBoundingClientRect();
+                const gap = 8;
+                const containerPadding = 8;
+                const totalGapSpace = gap * (GRID_SIZE - 1);
+                const availableSpace = wrapperRect.width - (containerPadding * 2);
+                const tileSize = (availableSpace - totalGapSpace) / GRID_SIZE;
+
+                console.log('=== Match Found ===');
+                console.log('toRemove array:', toRemove.map((row, i) => row.map((val, j) => val ? `[${i},${j}]` : null).filter(Boolean)).filter(arr => arr.length > 0));
+
+                for (let i = 0; i < GRID_SIZE; i++) {
+                    for (let j = 0; j < GRID_SIZE; j++) {
+                        if (toRemove[i][j]) {
+                            const tile = getTileElement(i, j);
+                            console.log(`Adding 'matched' class to tile [${i},${j}], type: ${grid[i][j]}`);
+                            console.log(`  - Tile ID: ${tile.id}`);
+                            console.log(`  - Tile classes: ${tile.className}`);
+                            console.log(`  - Expected ID: tile-${i}-${j}`);
+                            console.log(`  - ID Match: ${tile.id === `tile-${i}-${j}`}`);
+
+                            tile.classList.add('matched');
+
+                            // Logical coordinate calculation
+                            const x = containerPadding + j * (tileSize + gap) + tileSize / 2;
+                            const y = containerPadding + i * (tileSize + gap) + tileSize / 2;
+
+                            console.log(`  - Creating particles at (${x}, ${y}) for grid position [${i},${j}]`);
+
+                            const color = TILE_COLORS[grid[i][j]] || '#fff';
+                            createParticles(x, y, color);
+                            matchCount++;
+                        }
+                    }
+                }
+                console.log(`Total tiles marked for match: ${matchCount}`);
+
+                requestAnimationFrame(animateParticles);
+
+                setTimeout(() => {
+                    // 먼저 타일을 완전히 숨김 (애니메이션이 끝났으므로)
+                    for (let i = 0; i < GRID_SIZE; i++) {
+                        for (let j = 0; j < GRID_SIZE; j++) {
+                            if (toRemove[i][j]) {
+                                const tile = getTileElement(i, j);
+                                tile.style.opacity = '0';
+                                tile.style.visibility = 'hidden';
+                            }
+                        }
+                    }
+
+                    // 약간의 지연 후 타일 교체 (시각적 깜빡임 방지)
+                    setTimeout(() => {
+                        console.log('=== Starting Tile Replacement ===');
+                        for (let i = 0; i < GRID_SIZE; i++) {
+                            for (let j = 0; j < GRID_SIZE; j++) {
+                                if (toRemove[i][j]) {
+                                    // 기존 타일 요소 제거 및 새 요소 생성 (렌더링 아티팩트 방지)
+                                    const oldTile = getTileElement(i, j);
+                                    const newTile = document.createElement('div');
+                                    newTile.id = `tile-${i}-${j}`;
+
+                                    // 중요: 트랜지션 충돌 방지를 위해 초기 생성 시 트랜지션 해제
+                                    newTile.style.transition = 'none';
+
+                                    // 새 타입 할당
+                                    const newType = TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
+                                    grid[i][j] = newType;
+                                    newTile.className = `tile type-${grid[i][j]}`;
+                                    newTile.dataset.type = newType;
+
+                                    // 위치 설정
+                                    const gridWrapper = document.querySelector('.grid-wrapper');
+                                    const wrapperWidth = Math.floor(gridWrapper.getBoundingClientRect().width);
+                                    const gap = 8;
+                                    const containerPadding = 8;
+                                    const totalGapSpace = gap * (GRID_SIZE - 1);
+                                    const availableSpace = wrapperWidth - (containerPadding * 2);
+                                    const tileSize = Math.floor((availableSpace - totalGapSpace) / GRID_SIZE);
+                                    const x = Math.floor(j * (tileSize + gap));
+                                    const y = Math.floor(i * (tileSize + gap));
+
+                                    newTile.style.width = `${tileSize}px`;
+                                    newTile.style.height = `${tileSize}px`;
+                                    newTile.style.setProperty('--tx', `${x}px`);
+                                    newTile.style.setProperty('--ty', `${y}px`);
+                                    newTile.style.fontSize = `${tileSize * 0.45}px`;
+                                    newTile.style.opacity = '0'; // 페이드 인 준비
+
+                                    // 기존 요소 교체
+                                    if (oldTile && oldTile.parentNode) {
+                                        oldTile.parentNode.replaceChild(newTile, oldTile);
+                                    }
+
+                                    // 다음 프레임에 트랜지션 복구 (이동 시 애니메이션 되도록)
+                                    requestAnimationFrame(() => {
+                                        newTile.style.transition = '';
+                                    });
+                                }
+                            }
+                        }
+
+                        console.log('=== Tile Replacement Complete ===');
+
+                        score += matchCount * 10;
+                        document.getElementById('score').textContent = score;
+
+                        // updateDisplay 후 opacity 복원 (페이드 인 효과)
+                        setTimeout(() => {
+                            for (let i = 0; i < GRID_SIZE; i++) {
+                                for (let j = 0; j < GRID_SIZE; j++) {
+                                    if (toRemove[i][j]) {
+                                        const tile = getTileElement(i, j);
+                                        if (tile) tile.style.opacity = '1';
+                                    }
+                                }
+                            }
+                        }, 50);
+
+                        setTimeout(() => {
+                            checkAndRemoveMatches(true); // 잠금 무시하고 재귀 확인
+                        }, 350);
+                    }, 50);
+                }, 400);
+            } else {
+                isProcessing = false;
+            }
+        }
+
+        function getTileElement(row, col) {
+            return document.getElementById(`tile-${row}-${col}`);
+        }
+
+        function updateDisplay(isInitial = false) {
+            const gridWrapper = document.querySelector('.grid-wrapper');
+            const wrapperWidth = Math.floor(gridWrapper.getBoundingClientRect().width);
+
+            // Precise padding and gap calculation
+            const gap = 8;
+            const containerPadding = 8;
+            const totalGapSpace = gap * (GRID_SIZE - 1);
+            const availableSpace = wrapperWidth - (containerPadding * 2);
+            const tileSize = Math.floor((availableSpace - totalGapSpace) / GRID_SIZE);
+
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    const tile = getTileElement(i, j);
+                    if (!tile) continue;
+
+                    const x = Math.floor(j * (tileSize + gap));
+                    const y = Math.floor(i * (tileSize + gap));
+                    const targetType = grid[i][j];
+                    const currentType = parseInt(tile.dataset.type || '-1');
+
+                    // 위치 업데이트 (CSS 변수 사용)
+                    tile.style.setProperty('--tx', `${x}px`);
+                    tile.style.setProperty('--ty', `${y}px`);
+
+                    tile.style.width = `${tileSize}px`;
+                    tile.style.height = `${tileSize}px`;
+                    tile.style.fontSize = `${tileSize * 0.45}px`;
+
+                    // 타입 변경 체크 (Smart Reconciliation)
+                    if (currentType !== targetType || isInitial) {
+                        tile.className = 'tile';
+                        if (targetType === 0) {
+                            tile.classList.add('empty');
+                            tile.textContent = '';
+                            tile.style.backgroundImage = 'none';
+                        } else {
+                            tile.classList.add(`type-${targetType}`);
+                            tile.textContent = '';
+                            tile.style.backgroundImage = '';
+                        }
+                        tile.dataset.type = targetType;
+                    }
+                }
+            }
+        }
+
+        function resetGame() {
+            score = 0;
+            moves = 0;
+            isProcessing = false;
+            document.getElementById('score').textContent = score;
+            document.getElementById('moves').textContent = moves;
+            initializeGrid();
+            updateDisplay();
+        }
+
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+            updateDisplay();
+        });
+
+        initializeGrid();
+        createGrid();
+
+        // 초기 매치 자동 제거 (사용자가 첫 수를 두기 전에 이미 맞춰져 있는 것들 정리)
+        setTimeout(() => {
+            checkAndRemoveMatches(true);
+        }, 500);
+    </script>
+</body>
+
+</html>
